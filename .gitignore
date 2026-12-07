@@ -1,0 +1,10 @@
+node_modules
+.secrets
+.env*
+!.env.example
+artifacts
+cache
+types
+dist
+coverage
+.vercel
