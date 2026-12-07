@@ -40,6 +40,30 @@ function savePicks(p: Record<number, number>) {
 
 export type Phase = "loading" | "idle" | "open" | "closing";
 
+export interface Stats {
+  played: number;
+  won: number;
+  streak: number;
+  bestStreak: number;
+  closest: number | null; // smallest gap under the brink on a safe pick
+  seen: number[]; // round ids already counted
+}
+const EMPTY: Stats = { played: 0, won: 0, streak: 0, bestStreak: 0, closest: null, seen: [] };
+function loadStats(): Stats {
+  try {
+    return { ...EMPTY, ...JSON.parse(localStorage.getItem("brink.stats") ?? "{}") };
+  } catch {
+    return EMPTY;
+  }
+}
+function saveStats(s: Stats) {
+  try {
+    localStorage.setItem("brink.stats", JSON.stringify({ ...s, seen: s.seen.slice(-200) }));
+  } catch {
+    /* ignore */
+  }
+}
+
 export function useBrink() {
   const [live, setLive] = useState<{ current: number; round: RoundView; entries: EntryView[]; recent: RoundView[]; player: PlayerView; roundSeconds: number } | null>(null);
   const [now, setNow] = useState(() => Date.now() / 1000);
@@ -50,14 +74,16 @@ export function useBrink() {
   const [lockStage, setLockStage] = useState<"encrypt" | "send" | "confirm" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Reveal | null>(null);
+  const [glimpse, setGlimpse] = useState<Reveal | null>(null);
   const [revealing, setRevealing] = useState<number | null>(null);
   const [offline, setOffline] = useState(false);
+  const [stats, setStats] = useState<Stats>(loadStats);
   const [seatFailed, setSeatFailed] = useState(false);
   const [seatTry, setSeatTry] = useState(0);
 
   const watched = useRef<Set<number>>(new Set());
   const handled = useRef<Set<number>>(new Set());
-  const closing = useRef<Set<number>>(new Set());
+  const closeTried = useRef<Map<number, number>>(new Map());
   const seated = useRef(false);
   const lastBal = useRef<string>("");
   const lastTick = useRef(0);
@@ -149,19 +175,22 @@ export function useBrink() {
     }
   }, [phase, remaining]);
 
-  // When a round's clock runs out, any open browser closes it.
+  // When a round's clock runs out, any open browser closes it, and keeps trying until it is closed.
   useEffect(() => {
     if (!live || phase !== "closing" || !live.player.hasStarter) return;
     const id = live.current;
-    if (closing.current.has(id)) return;
-    closing.current.add(id);
-    const delay = 600 + Math.random() * 1800;
-    const t = setTimeout(async () => {
-      const fresh = await refresh();
-      if (fresh && fresh.current === id && !fresh.round.closed) await closeRound(id);
-      refresh();
-    }, delay);
-    return () => clearTimeout(t);
+    const last = closeTried.current.get(id) ?? 0;
+    if (Date.now() - last < 8000) return;
+    closeTried.current.set(id, Date.now());
+    // A short random delay so several open browsers rarely race for the same close.
+    setTimeout(async () => {
+      try {
+        const fresh = await readLive();
+        if (fresh.current === id && !fresh.round.closed) await closeRound(id);
+      } finally {
+        refresh();
+      }
+    }, 400 + Math.random() * 1400);
   }, [live, phase, refresh]);
 
   // A watched round has closed: read the verdict from the KMS, show it, settle it.
@@ -175,10 +204,34 @@ export function useBrink() {
     (async () => {
       try {
         const r = await revealRound(target.id);
-        setResult(r);
-        sfx.drop();
-        buzz(40);
         const mine = r.entries.findIndex((e) => e.player.toLowerCase() === me);
+        if (mine >= 0) {
+          setResult(r);
+          sfx.drop();
+          buzz(40);
+        } else {
+          setGlimpse(r);
+          setTimeout(() => setGlimpse((g) => (g?.round.id === r.round.id ? null : g)), 7000);
+        }
+        if (mine >= 0) {
+          setStats((prev) => {
+            if (prev.seen.includes(r.round.id)) return prev;
+            const won = r.best > 0 && r.slot === mine;
+            const p = r.picks[mine];
+            const gap = p <= r.brink ? r.brink - p : null;
+            const streak = won ? prev.streak + 1 : 0;
+            const next: Stats = {
+              played: prev.played + 1,
+              won: prev.won + (won ? 1 : 0),
+              streak,
+              bestStreak: Math.max(prev.bestStreak, streak),
+              closest: gap === null ? prev.closest : prev.closest === null ? gap : Math.min(prev.closest, gap),
+              seen: [...prev.seen, r.round.id],
+            };
+            saveStats(next);
+            return next;
+          });
+        }
         setTimeout(() => {
           if (mine >= 0 && r.best > 0 && r.slot === mine) {
             sfx.win();
@@ -197,6 +250,25 @@ export function useBrink() {
       }
     })();
   }, [live, revealing, refresh]);
+
+  // Sweeper: any closed round still unpaid gets settled by whichever browser is open.
+  const settleTried = useRef<Map<number, number>>(new Map());
+  useEffect(() => {
+    if (!live || !live.player.hasStarter) return;
+    const stale = live.recent.find(
+      (r) => r.closed && !r.settled && r.endsAt && now - r.endsAt > 25 && Date.now() - (settleTried.current.get(r.id) ?? 0) > 20_000 && revealing !== r.id,
+    );
+    if (!stale) return;
+    settleTried.current.set(stale.id, Date.now());
+    (async () => {
+      try {
+        const r = await revealRound(stale.id);
+        await settle(r);
+      } finally {
+        refresh();
+      }
+    })();
+  }, [live, now, revealing, refresh]);
 
   const myEntry = useMemo(() => live?.entries.findIndex((e) => e.player.toLowerCase() === me) ?? -1, [live]);
   const iAmIn = myEntry >= 0 && phase !== "idle";
@@ -281,11 +353,13 @@ export function useBrink() {
     setError,
     result,
     clearResult: () => setResult(null),
+    glimpse,
     revealing,
     offline,
     lockIn,
     scout,
     refill,
+    stats,
     seatFailed,
     retrySeat: () => {
       seated.current = false;

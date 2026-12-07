@@ -22,6 +22,24 @@ export default function App() {
     }
   });
   const [manual, setManual] = useState(false);
+  const [coached, setCoached] = useState(() => {
+    try {
+      return localStorage.getItem("brink.coached") === "1";
+    } catch {
+      return true;
+    }
+  });
+  const choose = (v: number | ((p: number) => number)) => {
+    setPick(v);
+    if (!coached) {
+      setCoached(true);
+      try {
+        localStorage.setItem("brink.coached", "1");
+      } catch {
+        /* ignore */
+      }
+    }
+  };
   const [muted, setMute] = useState(isMuted());
 
   useEffect(() => {
@@ -84,14 +102,21 @@ export default function App() {
             </div>
           </div>
 
-          <Ruler value={lockedPick ?? pick} onChange={setPick} disabled={!canAct} scout={scoutNow} />
+          <div className="ruler-wrap">
+            {!coached && canAct && (
+              <div className="coach" role="note">
+                Drag to choose. Go over the hidden brink and you bust.
+              </div>
+            )}
+            <Ruler value={lockedPick ?? pick} onChange={choose} disabled={!canAct} scout={scoutNow} />
+          </div>
 
           <div className="controls">
             <div className="nudge">
-              <button className="key" onClick={() => setPick((p) => Math.max(1, p - 1))} disabled={!canAct} aria-label="Lower">
+              <button className="key" onClick={() => choose((p) => Math.max(1, p - 1))} disabled={!canAct} aria-label="Lower">
                 −
               </button>
-              <button className="key" onClick={() => setPick((p) => Math.min(100, p + 1))} disabled={!canAct} aria-label="Higher">
+              <button className="key" onClick={() => choose((p) => Math.min(100, p + 1))} disabled={!canAct} aria-label="Higher">
                 +
               </button>
             </div>
@@ -109,6 +134,10 @@ export default function App() {
               <small>{scoutNow ? "1 per round" : "5 chips · private"}</small>
             </button>
           </div>
+
+          {g.stats.played >= 1 && g.stats.won === 0 && !scoutNow && canAct && g.phase !== "idle" && (
+            <div className="tip">Tip: smart players scout first. One private question roughly lifts your odds from 1 in 5 to 1 in 3.</div>
+          )}
 
           {g.error && (
             <div className="alert" role="alert" onClick={() => (g.seatFailed ? g.retrySeat() : g.setError(null))}>
@@ -131,6 +160,7 @@ export default function App() {
 
           <Table g={g} />
           <History g={g} />
+          <Record g={g} />
         </section>
 
         <aside className="side">
@@ -156,6 +186,14 @@ export default function App() {
         </span>
       </footer>
 
+      {g.glimpse && !g.result && (
+        <div className="glimpse" role="status">
+          <b>Round {g.glimpse.round.id}</b> · brink was <b>{g.glimpse.brink}</b> ·{" "}
+          {g.glimpse.best > 0
+            ? `${nameOf(g.glimpse.entries[g.glimpse.slot])} took it with ${g.glimpse.best}`
+            : "everyone busted, the pot rolls over"}
+        </div>
+      )}
       {g.result && <Result r={g.result} onClose={g.clearResult} />}
       {manual && <Manual onClose={() => setManual(false)} />}
     </div>
@@ -250,6 +288,34 @@ function History({ g }: { g: Brink }) {
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+function Record({ g }: { g: Brink }) {
+  const s = g.stats;
+  if (!s.played) return null;
+  return (
+    <div className="record">
+      <div className="section-label">Your record</div>
+      <dl>
+        <div>
+          <dt>Played</dt>
+          <dd>{s.played}</dd>
+        </div>
+        <div>
+          <dt>Won</dt>
+          <dd>{s.won}</dd>
+        </div>
+        <div>
+          <dt>Streak</dt>
+          <dd>{s.streak}</dd>
+        </div>
+        <div>
+          <dt>Closest call</dt>
+          <dd>{s.closest === null ? "–" : s.closest === 0 ? "exact" : `${s.closest} under`}</dd>
+        </div>
+      </dl>
     </div>
   );
 }

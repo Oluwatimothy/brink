@@ -345,6 +345,39 @@ a {
 
 /* ───────────────────────── Ruler ───────────────────────── */
 
+.ruler-wrap {
+  position: relative;
+}
+.coach {
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--panel);
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+  z-index: 2;
+  animation: coach 1.6s ease-in-out infinite;
+}
+.coach::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  background: var(--ink);
+  transform: translateX(-50%) rotate(45deg);
+}
+@keyframes coach {
+  50% {
+    transform: translateX(-50%) translateY(-3px);
+  }
+}
+
 .ruler {
   margin: 34px 0 10px;
   padding: 0 12px;
@@ -687,6 +720,13 @@ a {
   cursor: default;
 }
 
+.tip {
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--ink-2);
+  border-left: 3px solid var(--signal);
+  padding: 4px 0 4px 12px;
+}
 .alert {
   margin-top: 14px;
   border: 1px solid var(--signal);
@@ -797,6 +837,42 @@ a {
   font-size: 10px;
   color: var(--ink-2);
   text-transform: uppercase;
+}
+
+.record {
+  margin-top: 30px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+.record dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+}
+.record dl div {
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg);
+}
+.record dt {
+  font-family: var(--f-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+}
+.record dd {
+  margin: 2px 0 0;
+  font-weight: 800;
+  font-size: 22px;
+  font-variation-settings: "wdth" 75;
+}
+@media (max-width: 480px) {
+  .record dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* ───────────────────────── Feed ───────────────────────── */
@@ -943,6 +1019,28 @@ a {
   border-top: 1px solid var(--rule);
   font-size: 12.5px;
   color: var(--ink-3);
+}
+
+.glimpse {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  background: var(--ink);
+  color: var(--panel);
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: drop 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.glimpse b {
+  color: var(--signal);
 }
 
 /* ───────────────────────── Result & manual ───────────────────────── */
