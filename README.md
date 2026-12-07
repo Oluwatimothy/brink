@@ -8,7 +8,7 @@ Built on the Zama Protocol (FHEVM) and deployed on Ethereum Sepolia for the Zama
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
-- **Play:** _live link added at deploy_. No wallet, no faucet: open it and play.
+- **Play:** https://brinkgame.vercel.app. No wallet, no faucet: open it and play.
 - **Contract:** [`0x26Cbc7eD6a4bAA357DA596bc85148f69931b2dE9`](https://sepolia.etherscan.io/address/0x26Cbc7eD6a4bAA357DA596bc85148f69931b2dE9), source verified on Sourcify
 - **Video:** _link added at submission_
 
