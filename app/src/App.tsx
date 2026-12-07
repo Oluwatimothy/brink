@@ -120,7 +120,11 @@ export default function App() {
                 +
               </button>
             </div>
-            <button className="lock" onClick={() => g.lockIn(pick)} disabled={!canAct}>
+            <button
+              className="lock"
+              onClick={() => canAct && g.lockIn(pick)}
+              disabled={!canAct && !(g.live && !g.live.player.hasStarter && !g.human)}
+            >
               <span>{lockLabel(g, lockedPick)}</span>
               {canAct && <small>{g.phase === "idle" ? "10 chips · starts the round" : "10 chips"}</small>}
             </button>
@@ -202,6 +206,7 @@ export default function App() {
 
 function lockLabel(g: Brink, lockedPick: number | undefined) {
   if (g.seatFailed) return "Seat not ready";
+  if (g.live && !g.live.player.hasStarter && !g.human) return "Touch the dial to sit down";
   if (g.busy === "seat" || (g.live && !g.live.player.hasStarter)) return "Taking your seat…";
   if (g.busy === "lock") return g.lockStage === "send" ? "Sending to Sepolia…" : g.lockStage === "confirm" ? "Confirming…" : "Encrypting on device…";
   if (lockedPick !== undefined) return "Locked";

@@ -137,9 +137,27 @@ export function useBrink() {
     prewarm().catch(() => {});
   }, []);
 
-  // Seat new players without asking them to do anything.
+  // Seat a new player on their first real interaction, never on page load,
+  // so crawlers and link previews can't drain the sponsor.
+  const [human, setHuman] = useState(false);
   useEffect(() => {
-    if (!live || live.player.hasStarter || seated.current) return;
+    if (human) return;
+    const mark = (e: Event) => {
+      if ((e as PointerEvent).isTrusted !== false) setHuman(true);
+    };
+    const opts = { once: true, passive: true } as AddEventListenerOptions;
+    window.addEventListener("pointerdown", mark, opts);
+    window.addEventListener("keydown", mark, opts);
+    window.addEventListener("touchstart", mark, opts);
+    return () => {
+      window.removeEventListener("pointerdown", mark);
+      window.removeEventListener("keydown", mark);
+      window.removeEventListener("touchstart", mark);
+    };
+  }, [human]);
+
+  useEffect(() => {
+    if (!live || live.player.hasStarter || seated.current || !human) return;
     seated.current = true;
     setBusy("seat");
     (async () => {
@@ -159,7 +177,7 @@ export function useBrink() {
         setError("We couldn't seat you just now. Tap to try again.");
       }
     })();
-  }, [live, refresh, seatTry]);
+  }, [live, refresh, seatTry, human]);
 
   const round = live?.round;
   const phase: Phase = !round ? "loading" : !round.endsAt ? "idle" : now < round.endsAt ? "open" : "closing";
@@ -360,6 +378,7 @@ export function useBrink() {
     scout,
     refill,
     stats,
+    human,
     seatFailed,
     retrySeat: () => {
       seated.current = false;
